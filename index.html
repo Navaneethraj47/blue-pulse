@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Depth Finder · Bluetooth Earbud Locator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="app">
+
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22">
+            <path d="M12 2a7 7 0 0 0-7 7v6a3 3 0 0 0 6 0v-5a1 1 0 1 0-2 0v5a1 1 0 1 1-2 0V9a5 5 0 0 1 10 0v7a5 5 0 0 1-5 5 1 1 0 1 0 0 2 7 7 0 0 0 7-7V9a7 7 0 0 0-7-7Z" fill="currentColor"/>
+          </svg>
+        </span>
+        <div class="brand__text">
+          <h1>BLUE PULSE</h1>
+          <p>Bluetooth device locator</p>
+        </div>
+      </div>
+
+      <div class="topbar__actions">
+        <span class="status" id="supportStatus" data-state="checking">
+          <span class="status__dot"></span>
+          <span class="status__label">Checking this browser…</span>
+        </span>
+        <button class="btn btn--primary" id="scanBtn" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-6-6V4Z" fill="currentColor"/></svg>
+          <span id="scanBtnLabel">Start scan</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Banner shown when Web Bluetooth is unavailable -->
+    <div class="banner" id="unsupportedBanner" hidden>
+      <p>
+        This browser can't talk to Bluetooth directly, so real scanning isn't available here.
+        <strong id="demoModeText">Demo mode is on</strong> — the radar below is showing simulated earbuds so you can see how it behaves.
+        For live scanning, open this page in <strong>Chrome or Edge on desktop or Android</strong>, served over <code>localhost</code> or <code>https</code>.
+      </p>
+      <button class="banner__close" id="bannerClose" type="button" aria-label="Dismiss">&times;</button>
+    </div>
+
+    <main class="layout">
+
+      <!-- Radar -->
+      <section class="radar-panel" aria-label="Signal radar">
+        <div class="radar-panel__head">
+          <h2>Signal radar</h2>
+          <div class="range-toggle" role="group" aria-label="Radar range">
+            <button class="range-toggle__btn is-active" data-range="10">10 m</button>
+            <button class="range-toggle__btn" data-range="25">25 m</button>
+            <button class="range-toggle__btn" data-range="50">50 m</button>
+          </div>
+        </div>
+
+        <div class="radar-stage">
+          <svg id="radarSvg" viewBox="0 0 400 400" class="radar-svg" role="img" aria-label="Radar showing nearby Bluetooth devices by estimated distance">
+            <defs>
+              <radialGradient id="sweepFade" cx="0%" cy="0%" r="100%">
+                <stop offset="0%" stop-color="var(--teal)" stop-opacity="0.55"/>
+                <stop offset="100%" stop-color="var(--teal)" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="floorGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="var(--panel-2)" stop-opacity="1"/>
+                <stop offset="100%" stop-color="var(--panel-1)" stop-opacity="1"/>
+              </radialGradient>
+            </defs>
+
+            <circle cx="200" cy="200" r="196" fill="url(#floorGlow)"/>
+
+            <!-- range rings -->
+            <g id="ringGroup" stroke="var(--grid-line)" fill="none" stroke-width="1">
+              <circle cx="200" cy="200" r="49"/>
+              <circle cx="200" cy="200" r="98"/>
+              <circle cx="200" cy="200" r="147"/>
+              <circle cx="200" cy="200" r="196"/>
+            </g>
+            <!-- crosshair -->
+            <g stroke="var(--grid-line)" stroke-width="1">
+              <line x1="200" y1="4" x2="200" y2="396"/>
+              <line x1="4" y1="200" x2="396" y2="200"/>
+            </g>
+
+            <g id="ringLabels" font-family="JetBrains Mono, monospace" font-size="10" fill="var(--text-dim)"></g>
+
+            <!-- rotating sweep -->
+            <g id="sweepGroup">
+              <path d="M200,200 L200,4 A196,196 0 0,1 373.7,102 Z" fill="url(#sweepFade)"/>
+            </g>
+
+            <!-- device blips render here -->
+            <g id="blipGroup"></g>
+
+            <circle cx="200" cy="200" r="4.5" fill="var(--brass)"/>
+          </svg>
+
+          <p class="radar-caption">
+            Position on the ring reflects estimated distance from signal strength. Angle is spaced for readability, not true direction.
+          </p>
+        </div>
+      </section>
+
+      <!-- Device list + detail -->
+      <aside class="side-panel">
+
+        <div class="panel-block">
+          <div class="panel-block__head">
+            <h2>Nearby devices</h2>
+            <span class="count-pill" id="deviceCount">0</span>
+          </div>
+
+          <ul class="device-list" id="deviceList">
+            <li class="empty-state" id="emptyState">
+              <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7v6a3 3 0 0 0 6 0v-5a1 1 0 1 0-2 0v5a1 1 0 1 1-2 0V9a5 5 0 0 1 10 0v7a5 5 0 0 1-5 5 1 1 0 1 0 0 2 7 7 0 0 0 7-7V9a7 7 0 0 0-7-7Z" fill="currentColor"/></svg>
+              <p>No devices yet. Start a scan and keep your earbuds' case open nearby.</p>
+            </li>
+          </ul>
+        </div>
+
+        <div class="panel-block panel-block--detail" id="detailBlock" hidden>
+          <div class="panel-block__head">
+            <h2>Selected device</h2>
+          </div>
+
+          <div class="detail">
+            <div class="detail__name" id="detailName">—</div>
+
+            <div class="proximity">
+              <div class="proximity__bar">
+                <div class="proximity__fill" id="proximityFill"></div>
+              </div>
+              <div class="proximity__labels">
+                <span>Cold</span>
+                <span id="proximityWord">—</span>
+                <span>Warm</span>
+              </div>
+            </div>
+
+            <dl class="detail__stats">
+              <div>
+                <dt>Signal</dt>
+                <dd id="detailRssi">—</dd>
+              </div>
+              <div>
+                <dt>Est. distance</dt>
+                <dd id="detailDistance">—</dd>
+              </div>
+            </dl>
+
+            <p class="detail__hint" id="detailHint">Walk slowly and watch the bar — it climbs as you get closer, and drops as you move away.</p>
+          </div>
+        </div>
+
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <p>Depth Finder uses your device's Bluetooth signal strength to estimate distance. It can't see through walls or tell you a precise direction — treat the radar as a "warmer / colder" guide, not GPS.</p>
+    </footer>
+  </div>
+
+<script src="script.js"></script>
+</body>
+</html>
